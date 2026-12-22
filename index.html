@@ -733,16 +733,6 @@
         font-size: 13px;
       }
 
-      select {
-        font: inherit;
-        padding: 0.55em;
-        border-radius: 10px;
-        border: 1px solid var(--line);
-        background: #1c1424;
-        color: var(--text);
-        min-width: 0;
-        flex: 1;
-      }
       #avatar {
         width: 36px;
         height: 36px;
@@ -791,7 +781,7 @@
       <div class="auth-card">
         <img class="logo-lg" src="logo.svg" alt="" width="72" height="72" />
         <h1>Chess vs Gemmea</h1>
-        <p class="sub">Sign in to start a game.</p>
+        <p class="sub">You play white. Sign in to start a game.</p>
         <div class="tabs">
           <button id="tab-login" class="on" type="button">Log in</button>
           <button id="tab-signup" type="button">Sign up</button>
@@ -823,7 +813,14 @@
         </div>
         <div class="me">
           <span id="stats"></span>
-          <button id="avatar" type="button" title="Change profile image" aria-label="Change profile image">+</button>
+          <button
+            id="avatar"
+            type="button"
+            title="Change profile image"
+            aria-label="Change profile image"
+          >
+            +
+          </button>
           <input id="avatar-file" type="file" accept="image/*" class="hidden" />
           <span class="chip" id="whoami"></span>
           <button class="ghost" id="btn-games" type="button">My games</button>
@@ -850,10 +847,6 @@
         <aside class="panel">
           <div class="status" id="status">Start a game</div>
           <div class="moves" id="moves"></div>
-          <div class="btns">
-            <select id="sel-agent" aria-label="Opponent"><option value="GEMMEA">Gemmea</option></select>
-            <select id="sel-color" aria-label="Play as"><option value="w">Play white</option><option value="b">Play black</option></select>
-          </div>
           <div class="btns">
             <button class="primary" id="btn-new" type="button">New game</button>
             <button class="danger" id="btn-resign" type="button">Resign</button>
@@ -902,8 +895,6 @@
         over: false,
         last: null,
         uid: 0,
-        me: "w",
-        foe: "Gemmea",
       };
       const $ = (id) => document.getElementById(id);
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1069,14 +1060,12 @@
         $("auth").classList.add("hidden");
         $("app").classList.remove("hidden");
         S.gameId = null;
-        S.me = $("sel-color").value;
         S.chess = new Chess();
         S.sans = [];
-        orient();
+        buildBoard();
         renderFresh();
         setStatus("Start a game");
         loadProfile();
-        await loadAgents();
         try {
           const list = asArray(dataOf(await api("/game?status=IN_PROGRESS")));
           if (list.length) await openGame(list[0].id);
@@ -1084,50 +1073,6 @@
           toast(e.message);
         }
       }
-      async function loadAgents() {
-        try {
-          const d = dataOf(await api("/ai-agents"));
-          const list = Array.isArray(d) ? d : d.agents || d.aiAgents || [];
-          const opts = list
-            .map((a) => {
-              if (typeof a === "string") return new Option(a, a);
-              const v = a.ai_Agent || a.agent || a.key || a.value || a.name || a.id;
-              return v && new Option(a.displayName || a.name || v, v);
-            })
-            .filter(Boolean);
-          if (opts.length) $("sel-agent").replaceChildren(...opts);
-        } catch (e) {
-          console.warn("Could not load agents", e);
-        }
-      }
-      function agentName(v) {
-        const o = [...$("sel-agent").options].find((o) => o.value === v);
-        return o ? o.text : v || "Gemmea";
-      }
-      /* put the player at the bottom of the board */
-      function orient() {
-        buildBoard();
-        const mine = S.me,
-          theirs = mine === "w" ? "b" : "w";
-        const set = (id, c) => {
-          $(id).className = "player " + c;
-          $(id).querySelector(".tag").textContent = c === "w" ? "white" : "black";
-        };
-        set("p-white", mine);
-        set("p-black", theirs);
-        $("p-black").querySelector(".name").textContent = S.foe;
-      }
-      function xy(sq) {
-        const c = FILES.indexOf(sq[0]),
-          r = 8 - Number(sq[1]);
-        return S.me === "w" ? [c, r] : [7 - c, 7 - r];
-      }
-      const squareAt = (c, r) =>
-        S.me === "w" ? FILES[c] + (8 - r) : FILES[7 - c] + (r + 1);
-
-      const asArray = (d) =>
-        Array.isArray(d) ? d : (d && (d.games || d.items || d.data)) || [];
-
       async function loadProfile() {
         try {
           const u = dataOf(await api("/user"));
@@ -1136,9 +1081,16 @@
           LS.set("chess_user", name);
           $("whoami").textContent = name;
           $("white-name").textContent = name;
-          let img = u.imageUrl || u.profileImage || u.profileImageUrl || u.image || u.avatar;
+          let img =
+            u.imageUrl ||
+            u.profileImage ||
+            u.profileImageUrl ||
+            u.image ||
+            u.avatar;
           if (img && img.url) img = img.url;
-          $("avatar").style.backgroundImage = img ? `url("${encodeURI(img)}")` : "";
+          $("avatar").style.backgroundImage = img
+            ? `url("${encodeURI(img)}")`
+            : "";
           $("avatar").textContent = img ? "" : "+";
           const src = u.stats || u.statistics || u.userStats || u;
           const keys = ["wins", "losses", "draws", "gamesPlayed", "totalGames"];
@@ -1172,7 +1124,7 @@
         S.sqEls = {};
         for (let row = 0; row < 8; row++)
           for (let col = 0; col < 8; col++) {
-            const name = squareAt(col, row);
+            const name = FILES[col] + (8 - row);
             const d = document.createElement("div");
             d.className = "sq " + ((row + col) % 2 === 0 ? "l" : "d");
             d.dataset.sq = name;
@@ -1193,7 +1145,8 @@
           }
       }
       function setPos(el, sq) {
-        const [col, row] = xy(sq);
+        const col = FILES.indexOf(sq[0]),
+          row = 8 - Number(sq[1]);
         el.style.transform = `translate(${col * 100}%, ${row * 100}%)`;
         el.dataset.sq = sq;
       }
@@ -1258,7 +1211,8 @@
           d.className =
             "hint" +
             (m.flags.includes("c") || m.flags.includes("e") ? " cap" : "");
-          const [col, row] = xy(m.to);
+          const col = FILES.indexOf(m.to[0]),
+            row = 8 - Number(m.to[1]);
           d.style.left = col * 12.5 + "%";
           d.style.top = row * 12.5 + "%";
           h.appendChild(d);
@@ -1368,7 +1322,7 @@
         }
       }
       function updateTurnUI() {
-        const mine = S.chess.turn() === S.me;
+        const mine = S.chess.turn() === "w";
         const live = !!S.gameId && !S.over;
         $("p-white").classList.toggle("active", live && mine && !S.busy);
         $("p-black").classList.toggle("active", live && (S.busy || !mine));
@@ -1378,7 +1332,7 @@
    Playing
    ========================================================= */
       function canPlay() {
-        return S.gameId && !S.busy && !S.over && S.chess.turn() === S.me;
+        return S.gameId && !S.busy && !S.over && S.chess.turn() === "w";
       }
 
       async function tryMove(from, to) {
@@ -1404,16 +1358,14 @@
         renderMoves();
         updateTurnUI();
         await animateMove(m);
-        setStatus(S.foe + " is thinking", true);
+        setStatus("Gemmea is thinking", true);
 
         const id = S.gameId;
         const body = { from, to };
         if (m.promotion) body.promotion = m.promotion;
         let d;
         try {
-          d = dataOf(
-            await api(`/game/${id}/moves`, { method: "POST", body }),
-          );
+          d = dataOf(await api(`/game/${id}/moves`, { method: "POST", body }));
         } catch (e) {
           if (id !== S.gameId) return;
           if (e.status === 409) {
@@ -1480,7 +1432,7 @@
         updateTurnUI();
         const T = {
           WIN: ["You win", "Checkmate. Nicely played."],
-          LOST: ["You lost", S.foe + " won this one."],
+          LOST: ["You lost", "Gemmea won this one."],
           DRAW: ["Draw", "The game ended in a draw."],
           STALEMATE: ["Stalemate", "No legal moves, no check. It’s a draw."],
           ABANDONED: ["Game abandoned", "This game was abandoned."],
@@ -1504,14 +1456,14 @@
         const c = Math.floor(((e.clientX - r.left) / r.width) * 8),
           rw = Math.floor(((e.clientY - r.top) / r.height) * 8);
         if (c < 0 || c > 7 || rw < 0 || rw > 7) return null;
-        return squareAt(c, rw);
+        return FILES[c] + (8 - rw);
       }
       $("board").addEventListener("pointerdown", (e) => {
         if (!canPlay()) return;
         const sq = sqFromEvent(e);
         if (!sq) return;
         const p = S.chess.get(sq);
-        const mine = p && p.color === S.me;
+        const mine = p && p.color === "w";
         if (S.selected && !mine && S.legal.some((m) => m.to === sq)) {
           tryMove(S.selected, sq);
           return;
@@ -1605,44 +1557,50 @@
             else return;
             S.gameId = null;
           }
-          const color = $("sel-color").value;
           const d = dataOf(
             await api("/game", {
               method: "POST",
-              body: { mode: "VS_AI", playerColor: color, ai_Agent: $("sel-agent").value },
+              body: { mode: "VS_AI", playerColor: "w", ai_Agent: "GEMMEA" },
             }),
           );
           const id = d.id ?? d.gameId ?? (d.game && d.game.id);
-          if (id == null) throw new Error("Game created, but no id was returned.");
-          await openGame(id, color);
+          if (id == null)
+            throw new Error("Game created, but no id was returned.");
+          await openGame(id);
           // the server reuses an unfinished game instead of creating one
-          if (S.sans.length > 1) toast("You already had a game in progress, so it was resumed.");
+          if (S.sans.length > 1)
+            toast("You already had a game in progress, so it was resumed.");
         } catch (e) {
           toast(e.message);
         }
       }
 
-      async function openGame(id, color = "w") {
+      async function openGame(id) {
         try {
           const g = dataOf(await api(`/game/${id}`));
           const fen = pickFen(g);
           S.chess = new Chess();
           if (fen && !S.chess.load(fen)) S.chess = new Chess();
           S.gameId = g.id ?? id;
-          S.me = /^b/i.test(g.playerColor || color) ? "b" : "w";
-          S.foe = agentName(g.ai_Agent);
           const hist = g.moves || g.moveHistory || g.history || [];
           S.sans = Array.isArray(hist)
-            ? hist.map((m) => (typeof m === "string" ? m : m.san || m.from + m.to))
+            ? hist.map((m) =>
+                typeof m === "string" ? m : m.san || m.from + m.to,
+              )
             : [];
           S.over = !!g.status && g.status !== "IN_PROGRESS";
           S.busy = false;
           S.selected = null;
           S.last = null;
-          orient();
+          buildBoard();
           renderFresh(true);
-          if (S.over) setStatus("Game finished (" + g.status.toLowerCase().replace("_", " ") + ")");
-          else if (S.chess.turn() === S.me) setStatus("Your move");
+          if (S.over)
+            setStatus(
+              "Game finished (" +
+                g.status.toLowerCase().replace("_", " ") +
+                ")",
+            );
+          else if (S.chess.turn() === "w") setStatus("Your move");
           else waitForAI(S.gameId);
         } catch (e) {
           toast(e.message);
@@ -1653,7 +1611,7 @@
       async function waitForAI(id) {
         S.busy = true;
         updateTurnUI();
-        setStatus(S.foe + " is thinking", true);
+        setStatus("Gemmea is thinking", true);
         for (let i = 0; i < 20; i++) {
           await sleep(1500);
           if (id !== S.gameId) return;
@@ -1662,7 +1620,7 @@
             const fen = pickFen(g);
             if (g.aiThinking || !fen) continue;
             const over = g.status && g.status !== "IN_PROGRESS";
-            if (fen.split(" ")[1] !== S.me && !over) continue;
+            if (fen.split(" ")[1] !== "w" && !over) continue;
             await syncTo(fen);
             S.busy = false;
             if (over) finish(g.status, g.gameResult);
@@ -1673,7 +1631,7 @@
         }
         S.busy = false;
         updateTurnUI();
-        setStatus("No reply from " + S.foe + " yet");
+        setStatus("No reply from Gemmea yet");
       }
 
       $("btn-new").onclick = newGame;
@@ -1697,16 +1655,15 @@
       $("btn-games").onclick = () => {
         const opt = (v, t) => `<option value="${v}">${t}</option>`;
         const s = modal(
-          `<h2>My games</h2><div class="btns" style="margin-top:14px"><select aria-label="Status">${opt("", "All statuses")}${["IN_PROGRESS", "WIN", "LOST", "DRAW", "STALEMATE", "ABANDONED"].map((v) => opt(v, v.toLowerCase().replace("_", " "))).join("")}</select><select aria-label="Opponent">${opt("", "All opponents")}${$("sel-agent").innerHTML}</select></div><div class="glist"></div><div class="btns" style="margin-top:18px"><button type="button">Previous</button><button type="button">Next</button><button class="ghost" type="button">Close</button></div>`,
+          `<h2>My games</h2><div class="btns" style="margin-top:14px"><select aria-label="Status" style="flex:1;padding:.55em;border-radius:10px;background:#1c1424;color:var(--text);border:1px solid var(--line)">${opt("", "All statuses")}${["IN_PROGRESS", "WIN", "LOST", "DRAW", "STALEMATE", "ABANDONED"].map((v) => opt(v, v.toLowerCase().replace("_", " "))).join("")}</select></div><div class="glist"></div><div class="btns" style="margin-top:18px"><button type="button">Previous</button><button type="button">Next</button><button class="ghost" type="button">Close</button></div>`,
         );
-        const [status, agent] = s.querySelectorAll("select");
+        const status = s.querySelector("select");
         const [prev, next, close] = s.querySelectorAll("button");
         const box = s.querySelector(".glist");
         let page = 1;
         async function load() {
           const q = new URLSearchParams({ page, limit: 10 });
           if (status.value) q.set("status", status.value);
-          if (agent.value) q.set("ai_Agent", agent.value);
           let list;
           try {
             list = asArray(dataOf(await api("/game?" + q)));
@@ -1714,13 +1671,17 @@
             toast(e.message);
             return;
           }
-          box.innerHTML = list.length ? "" : '<p style="text-align:center">No games here.</p>';
+          box.innerHTML = list.length
+            ? ""
+            : '<p style="text-align:center">No games here.</p>';
           prev.disabled = page === 1;
           next.disabled = list.length < 10;
           list.forEach((g) => {
             const row = document.createElement("div");
             row.className = "grow";
-            const date = g.createdAt ? new Date(g.createdAt).toLocaleString() : "Game " + g.id;
+            const date = g.createdAt
+              ? new Date(g.createdAt).toLocaleString()
+              : "Game " + g.id;
             row.innerHTML = `<div class="info"><span class="badge ${g.status}">${(g.status || "").toLowerCase().replace("_", " ")}</span><small>${date}</small></div>`;
             const open = document.createElement("button");
             open.type = "button";
@@ -1755,7 +1716,7 @@
             box.appendChild(row);
           });
         }
-        status.onchange = agent.onchange = () => {
+        status.onchange = () => {
           page = 1;
           load();
         };
